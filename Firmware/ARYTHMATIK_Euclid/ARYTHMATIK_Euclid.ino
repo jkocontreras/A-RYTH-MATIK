@@ -184,8 +184,8 @@ int externalBPM = 0;
 const byte graph_x[6] = { 0, 40, 80, 15, 55, 95 }, graph_y[6] = { 0, 0, 0, 32, 32, 32 };
 
 
-//const byte x16[16] PROGMEM = { 15, 21, 26, 29, 30, 29, 26, 21, 15, 9, 4, 1, 0, 1, 4, 9 }, y16[16] PROGMEM = { 0, 1, 4, 9, 15, 21, 26, 29, 30, 29, 26, 21, 15, 9, 4, 1 };
-const byte x16[16] = { 15, 21, 26, 29, 30, 29, 26, 21, 15, 9, 4, 1, 0, 1, 4, 9 }, y16[16] = { 0, 1, 4, 9, 15, 21, 26, 29, 30, 29, 26, 21, 15, 9, 4, 1 };
+// En PROGMEM para dejar más RAM a la pila (se leen con pgm_read_byte)
+const byte x16[16] PROGMEM = { 15, 21, 26, 29, 30, 29, 26, 21, 15, 9, 4, 1, 0, 1, 4, 9 }, y16[16] PROGMEM = { 0, 1, 4, 9, 15, 21, 26, 29, 30, 29, 26, 21, 15, 9, 4, 1 };
 
 //Sequence variables
 constexpr uint8_t MAX_CHANNELS = 6;
@@ -311,30 +311,31 @@ byte nameEdit = 0;  // 0 = no se está nombrando; 1..3 = letra que se edita
 char nameBuf[3];
 
 // Presets que se escriben una vez en las memorias 1 a 9 (solo si están con el ritmo inicial o con el preset
-// de fábrica viejo sin cambios). Todos dibujados en XOX; los euclidianos son exactos para su largo.
+// de fábrica viejo sin cambios). Van de lo simple a lo complejo: EUC, BOS y CUB en modo eucli (16 pasos,
+// enseñan HITS y OFFS); DEM, CMB y BRK dibujados en XOX; TER (12 pasos) y POL (largos distintos) enseñan LIMI.
 // Orden de canales: 1 bombo, 2 caja/clap, 3 hat cerrado, 4 hat abierto/platillo, 5 percusión, 6 percusión/acento.
 // Generados con dev/presets/gen_presets.py.
 const StoredConfig presets[] PROGMEM = {
-  // POL: polimetría: cada canal con otro largo
-  { { 4, 3, 5, 4, 2, 5 }, { 0 }, { 16, 7, 11, 9, 5, 13 }, { 100, 100, 100, 100, 100, 100 }, 0, 0x3F, { 0x1111, 0x0029, 0x02A9, 0x00A9, 0x0009, 0x0949 }, 120, 2 },
-  // CUB: tresillo y cinquillo, 8 pasos
-  { { 2, 3, 8, 4, 5, 1 }, { 0 }, { 8, 8, 8, 8, 8, 8 }, { 100, 100, 100, 100, 100, 100 }, 0, 0x3F, { 0x0011, 0x0049, 0x00FF, 0x00AA, 0x00B5, 0x0001 }, 100, 2 },
-  // AFR: África occidental, 12 pasos
-  { { 3, 5, 12, 4, 7, 1 }, { 0 }, { 12, 12, 12, 12, 12, 12 }, { 100, 100, 100, 100, 100, 100 }, 0, 0x3F, { 0x0111, 0x0529, 0x0FFF, 0x0249, 0x0AD5, 0x0001 }, 110, 2 },
-  // ARB: árabe y turco, 9 pasos
-  { { 2, 3, 9, 4, 5, 1 }, { 0 }, { 9, 9, 9, 9, 9, 9 }, { 100, 100, 100, 100, 100, 100 }, 0, 0x3F, { 0x0021, 0x0049, 0x01FF, 0x00A9, 0x0155, 0x0001 }, 110, 2 },
-  // BOS: bossa y samba, 16 pasos
-  { { 4, 5, 8, 4, 7, 9 }, { 0 }, { 16, 16, 16, 16, 16, 16 }, { 100, 100, 100, 100, 100, 100 }, 0, 0x3F, { 0x1111, 0x2491, 0x5555, 0x4444, 0x54A9, 0xAB55 }, 120, 2 },
+  // EUC: HITS: 2 a 7 golpes, figuras casi regulares
+  { { 2, 3, 4, 5, 6, 7 }, { 0, 0, 0, 0, 0, 0 }, { 16, 16, 16, 16, 16, 16 }, { 100, 100, 100, 100, 100, 100 }, 0, 0x00, { 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000 }, 120, 2 },
+  // BOS: OFFS: clave de bossa (5) y samba (7) rotadas
+  { { 4, 5, 8, 4, 7, 9 }, { 0, 12, 0, 2, 0, 10 }, { 16, 16, 16, 16, 16, 16 }, { 100, 100, 100, 100, 100, 100 }, 0, 0x00, { 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000 }, 120, 2 },
+  // CUB: tresillo (6 en 16) y cinquillo (10 en 16)
+  { { 4, 6, 8, 4, 10, 2 }, { 0, 5, 0, 2, 3, 0 }, { 16, 16, 16, 16, 16, 16 }, { 100, 100, 100, 100, 100, 100 }, 0, 0x00, { 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000 }, 100, 2 },
   // DEM: dembow
-  { { 4, 4, 8, 4, 6, 4 }, { 0 }, { 16, 16, 16, 16, 16, 16 }, { 100, 100, 100, 100, 100, 100 }, 0, 0x3F, { 0x1111, 0x4848, 0x5555, 0x4444, 0x4949, 0x4141 }, 95, 2 },
+  { { 4, 4, 8, 4, 6, 4 }, { 0, 0, 0, 0, 0, 0 }, { 16, 16, 16, 16, 16, 16 }, { 100, 100, 100, 100, 100, 100 }, 0, 0x3F, { 0x1111, 0x4848, 0x5555, 0x4444, 0x4949, 0x4141 }, 95, 2 },
   // CMB: cumbia colombiana clásica
-  { { 2, 4, 8, 12, 3, 3 }, { 0 }, { 16, 16, 16, 16, 16, 16 }, { 100, 100, 100, 100, 100, 100 }, 0, 0x3F, { 0x0101, 0x4444, 0x5555, 0xDDDD, 0x40C0, 0x0181 }, 95, 2 },
-  // Breakbeat de JKO
+  { { 2, 4, 8, 12, 3, 3 }, { 0, 0, 0, 0, 0, 0 }, { 16, 16, 16, 16, 16, 16 }, { 100, 100, 100, 100, 100, 100 }, 0, 0x3F, { 0x0101, 0x4444, 0x5555, 0xDDDD, 0x40C0, 0x0181 }, 95, 2 },
+  // BRK: breakbeat de JKO
   { { 2, 2, 3, 4, 1, 1 }, { 0, 10, 0, 10, 11, 4 }, { 16, 16, 16, 16, 16, 16 }, { 100, 100, 100, 100, 100, 68 }, 0, 0x1E, { 0, 0x0080, 0x05A5, 0x1511, 0x0001, 0x81C2 }, 132, 2 },
-  // DIV: divisor de clock; el canal 6 son 4 golpes cruzados (contratiempos)
+  // TER: 12 pasos, pulso ternario con bembé
+  { { 4, 2, 12, 4, 7, 2 }, { 0, 0, 0, 0, 0, 0 }, { 12, 12, 12, 12, 12, 12 }, { 100, 100, 100, 100, 100, 100 }, 0, 0x3F, { 0x0249, 0x0208, 0x0FFF, 0x0924, 0x0AD5, 0x0041 }, 90, 2 },
+  // POL: polimetría con probabilidad
+  { { 4, 3, 5, 4, 2, 5 }, { 0, 0, 0, 0, 0, 0 }, { 16, 7, 11, 9, 5, 13 }, { 100, 100, 80, 60, 70, 50 }, 0, 0x3F, { 0x1111, 0x0029, 0x02A9, 0x00A9, 0x0009, 0x0949 }, 120, 2 },
+  // DIV: divisor de clock (utilidad)
   { { 16, 8, 4, 2, 1, 4 }, { 0, 0, 0, 0, 0, 2 }, { 16, 16, 16, 16, 16, 16 }, { 100, 100, 100, 100, 100, 100 }, 0, 0, { 0 }, 120, 2 },
 };
-const char presetNames[] PROGMEM = "POLCUBAFRARBBOSDEMCMBBRKDIV";
+const char presetNames[] PROGMEM = "EUCBOSCUBDEMCMBBRKTERPOLDIV";
 #define NUM_PRESETS (sizeof(presets) / sizeof(StoredConfig))
 
 // Presets de fábrica del Euclid anterior, que guardaba en las memorias 1 a 9 (golpes, desplazamientos, largos)
@@ -349,7 +350,6 @@ const byte oldFactory[9][18] PROGMEM = {
   { 2, 2, 3, 1, 2, 1, 0, 1, 0, 2, 1, 0, 24, 18, 24, 21, 16, 30 },       // Gen
   { 4, 4, 4, 4, 4, 4, 0, 1, 0, 2, 0, 3, 16, 16, 16, 16, 16, 16 },       // Gahu
 };
-StoredConfig autosaveBuf;
 byte autosaveCheck = 0;
 
 // Splash de inicio, EUCLID + XOX, 80x36px, 360 bytes. Generado desde el dibujo de JKO (lienzo de 128x64)
@@ -1056,8 +1056,7 @@ void marcarCambio() {
 void autoguardar() {
   if (!autosaveWriting) {
     if (!autosavePending || millis() - lastChangeTime < AUTOSAVE_DELAY_MS) return;
-    packConfig(autosaveBuf);
-    autosaveCheck = checksum8((const byte *)&autosaveBuf, sizeof(StoredConfig));
+    autosaveCheck = 0x5A;  // checksum8 se va calculando byte a byte
     autosaveIndex = 0;
     autosavePending = false;
     autosaveWriting = true;
@@ -1065,8 +1064,14 @@ void autoguardar() {
   if (!eeprom_is_ready()) return;
   byte value;
   if (autosaveIndex == 0) value = AUTOSAVE_MARK;
-  else if (autosaveIndex <= sizeof(StoredConfig)) value = ((const byte *)&autosaveBuf)[autosaveIndex - 1];
-  else value = autosaveCheck;  // el byte de verificación va al final
+  else if (autosaveIndex <= sizeof(StoredConfig)) {
+    // Sin búfer global (41 bytes de RAM para la pila): se empaca en cada vuelta y se toma un byte.
+    // loop() llama a autoguardar() después de dibujar, así que esta copia no se suma a la pila de la pantalla.
+    StoredConfig s;
+    packConfig(s);
+    value = ((const byte *)&s)[autosaveIndex - 1];
+    autosaveCheck = ((autosaveCheck << 1) | (autosaveCheck >> 7)) ^ value;
+  } else value = autosaveCheck;  // el byte de verificación va al final
   EEPROM.update(AUTOSAVE_ADDRESS + autosaveIndex, value);
   if (++autosaveIndex > sizeof(StoredConfig) + 1) autosaveWriting = false;
 }
@@ -1200,12 +1205,17 @@ void defaultConfig(StoredConfig &s) {
   s.tempo = 120;
 }
 
-// Una memoria cuenta como vacía si tiene exactamente el ritmo inicial
+// Una memoria cuenta como vacía si tiene exactamente el ritmo inicial.
+// Compara byte a byte desde la EEPROM, sin copiar la memoria a la pila: se llama mientras se dibuja
+// la pantalla de S y L, y dos StoredConfig en la pila alcanzaban el búfer de la pantalla
+// (volvía el cuadradito de píxeles animado abajo a la derecha).
 bool slotUsed(byte slot) {
-  StoredConfig s, d;
-  EEPROM.get(EEPROM_START_ADDRESS + slot * CONFIG_SIZE, s);
-  defaultConfig(d);
-  return memcmp(&s, &d, sizeof(s)) != 0;
+  int a = EEPROM_START_ADDRESS + slot * CONFIG_SIZE;
+  for (byte i = 0; i < sizeof(StoredConfig); i++) {
+    byte e = i < 6 ? 4 : i < 12 ? 0 : i < 18 ? MAX_STEPS : i < 24 ? 100 : i == 38 ? 120 : 0;  // ritmo inicial
+    if (EEPROM.read(a + i) != e) return true;
+  }
+  return false;
 }
 
 // La memoria tiene el preset de fábrica viejo de esa posición, sin cambios (viene del firmware anterior)
@@ -1433,8 +1443,8 @@ void drawStepDots(const SlotConfiguration &currentConfig) {
   if (showOverlay) return;
   for (int k = 0; k < MAX_CHANNELS; k++) {
     for (int j = 0; j < currentConfig.limit[k]; j++) {
-      int x_pos = x16[j % 16] + graph_x[k];
-      int y_pos = y16[j % 16] + graph_y[k];
+      int x_pos = pgm_read_byte(&x16[j % 16]) + graph_x[k];
+      int y_pos = pgm_read_byte(&y16[j % 16]) + graph_y[k];
       if (x_pos < 128 && y_pos < 64 && currentConfig.mute[k] == 0) {
         display.drawPixel(x_pos, y_pos, WHITE);
       }
@@ -1500,8 +1510,8 @@ void drawXoxCursor() {
   byte ch = selected_menu;
   byte pos = xoxPos(ch);
   if (stepOn(ch, pos) && (millis() & 512)) return;
-  int x = x16[pos] + graph_x[ch];
-  int y = y16[pos] + graph_y[ch];
+  int x = pgm_read_byte(&x16[pos]) + graph_x[ch];
+  int y = pgm_read_byte(&y16[pos]) + graph_y[ch];
   for (int8_t d = -2; d <= 2; d++) {
     byte half = 2 - abs(d);
     display.drawFastHLine(x - half, y + d, half * 2 + 1, WHITE);
@@ -1532,14 +1542,14 @@ void drawEuclideanRhythms() {
     for (byte m = 0; m < MAX_STEPS; m++) {
       if (!stepOn(k, m)) continue;
       if (prev < 0) first = m;
-      else display.drawLine(x16[prev] + graph_x[k], y16[prev] + graph_y[k], x16[m] + graph_x[k], y16[m] + graph_y[k], WHITE);
+      else display.drawLine(pgm_read_byte(&x16[prev]) + graph_x[k], pgm_read_byte(&y16[prev]) + graph_y[k], pgm_read_byte(&x16[m]) + graph_x[k], pgm_read_byte(&y16[m]) + graph_y[k], WHITE);
       prev = m;
     }
     if (first >= 0) {
       // Cierra la figura. Con un solo paso sonando (eucli o XOX), línea del centro del anillo a ese paso.
-      byte x0 = x16[first] + graph_x[k], y0 = y16[first] + graph_y[k];
+      byte x0 = pgm_read_byte(&x16[first]) + graph_x[k], y0 = pgm_read_byte(&y16[first]) + graph_y[k];
       if (first == prev) display.drawLine(15 + graph_x[k], 15 + graph_y[k], x0, y0, WHITE);
-      else display.drawLine(x0, y0, x16[prev] + graph_x[k], y16[prev] + graph_y[k], WHITE);
+      else display.drawLine(x0, y0, pgm_read_byte(&x16[prev]) + graph_x[k], pgm_read_byte(&y16[prev]) + graph_y[k], WHITE);
     }
   }
 
@@ -1547,10 +1557,10 @@ void drawEuclideanRhythms() {
   for (int k = 0; k < MAX_CHANNELS; k++) {                                 //ch count
     if (currentConfig.mute[k] == 0 && selected_setting != SETTING_PROB) {  //mute on = no display circle
       if (!stepOn(k, playing_step[k])) {
-        display.drawCircle(x16[playing_step[k]] + graph_x[k], y16[playing_step[k]] + graph_y[k], 2, WHITE);
+        display.drawCircle(pgm_read_byte(&x16[playing_step[k]]) + graph_x[k], pgm_read_byte(&y16[playing_step[k]]) + graph_y[k], 2, WHITE);
       }
       if (stepOn(k, playing_step[k])) {
-        display.fillCircle(x16[playing_step[k]] + graph_x[k], y16[playing_step[k]] + graph_y[k], 3, WHITE);
+        display.fillCircle(pgm_read_byte(&x16[playing_step[k]]) + graph_x[k], pgm_read_byte(&y16[playing_step[k]]) + graph_y[k], 3, WHITE);
       }
     }
   }

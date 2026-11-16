@@ -47,9 +47,7 @@ The first edit switches the channel to XOX and starts from the euclidean pattern
 - Slots use a compact 41-byte format that includes the XOX patterns. Slots from the previous Euclid format are converted automatically at the first boot.
 
 ### Presets
-The 20 factory presets of the original firmware and the P menu were removed. Instead, 9 presets are written once into slots 1 to 9. They load and can be overwritten like any other slot.
-
-All presets are drawn in XOX. In this firmware the euclidean formula always works on 16 steps and LIMI only cuts the pattern, so 3 hits with LIMI 8 does not give a tresillo. The euclidean presets are drawn step by step with the exact pattern for their length.
+The 20 factory presets of the original firmware and the P menu were removed. Instead, 9 presets are written once into slots 1 to 9. They load and can be overwritten like any other slot. They go from simple to complex, and each one shows something about the module.
 
 All presets follow the same channel order, so one patch works with all of them:
 
@@ -62,19 +60,23 @@ All presets follow the same channel order, so one patch works with all of them:
 | 5 | Percussion (conga, tom, bell) |
 | 6 | Percussion, accent or a melodic sound |
 
-| Slot | Name | Tempo | Content |
-|---|---|---|---|
-| 1 | POL | 120 | Polymeter: euclidean rhythms with different lengths per channel (16, 7, 11, 9, 5, 13 steps). They drift apart and meet again after a long cycle. |
-| 2 | CUB | 100 | 8 steps: tresillo (3 in 8) on channel 2, cinquillo (5 in 8) on channel 5. |
-| 3 | AFR | 110 | 12 steps: bembé bell (7 in 12) on channel 5, 5 in 12 on channel 2, 3 and 4 in 12 crossing. |
-| 4 | ARB | 110 | 9 steps: agsag-samai (5 in 9, Arabic) on channel 5, aksak (4 in 9, Turkish) on channel 4. |
-| 5 | BOS | 120 | 16 steps: bossa clave (5 in 16) on channel 2, samba (7 in 16) on channel 5, 9 in 16 on channel 6. |
-| 6 | DEM | 95 | Dembow: four-on-the-floor kick, dembow snare, tresillo percussion. |
-| 7 | CMB | 95 | Classic Colombian cumbia: kick, llamador, maracas, güiro, conga, bass. |
-| 8 | BRK | 132 | Breakbeat: kick, snare, hi-hat, open hi-hat, tom and a pluck on channel 6. |
-| 9 | DIV | 120 | Clock divider, a utility: 16, 8, 4, 2 and 1 hits, and channel 6 with 4 hits on the offbeats. |
+| Slot | Name | Tempo | Mode | Content |
+|---|---|---|---|---|
+| 1 | EUC | 120 | eucli | **HITS:** 2, 3, 4, 5, 6 and 7 hits in 16 steps. The rings show a line, a triangle, a square, a pentagon, a hexagon and a heptagon. Turn HITS to hear and see the change. |
+| 2 | BOS | 120 | eucli | **OFFS:** the bossa nova clave (5 in 16) and the samba pattern (7 in 16) are euclidean rhythms rotated with OFFS. |
+| 3 | CUB | 100 | eucli | Traditional rhythms that are euclidean: tresillo (6 in 16, OFFS 5) and cinquillo (10 in 16, OFFS 3). |
+| 4 | DEM | 95 | XOX | Dembow, drawn step by step. |
+| 5 | CMB | 95 | XOX | Classic Colombian cumbia: kick, llamador, maracas, güiro, conga, bass. |
+| 6 | BRK | 132 | XOX | Breakbeat: kick, snare, hi-hat, open hi-hat, tom, and a pluck on channel 6 at 68 % probability. |
+| 7 | TER | 90 | XOX | **LIMI:** all channels in 12 steps, a triple pulse with a bembé bell (7 in 12) on channel 5. |
+| 8 | POL | 120 | XOX | Polymeter: each channel has a different length (16, 7, 11, 9, 5, 13 steps), and channels 3 to 6 have probability, so the patterns drift apart and change over time. |
+| 9 | DIV | 120 | eucli | Clock divider, a utility: 16, 8, 4, 2 and 1 hits, and channel 6 with 4 hits on the offbeats. |
 
-The euclidean presets are based on Godfried Toussaint, "The Euclidean Algorithm Generates Traditional Musical Rhythms" (2005).
+The ring always draws 16 positions. A channel with LIMI below 16 uses only part of the circle, so in TER and POL the shapes look uneven while the rhythms are exact.
+
+In eucli mode the formula always works on 16 steps, and LIMI cuts the pattern. 3 hits with LIMI 8 is the first half of 3 in 16, so it does not give a tresillo. To get an exact euclidean rhythm of another length, draw it in XOX, as in TER and POL.
+
+The euclidean examples are based on Godfried Toussaint, "The Euclidean Algorithm Generates Traditional Musical Rhythms" (2005).
 
 - On a new Nano, the presets fill slots 1 to 9.
 - When updating from the original Euclid, a slot is replaced only if it is still at the initial rhythm or holds the unchanged factory preset the old firmware stored there. Slots with your own rhythms are kept.
