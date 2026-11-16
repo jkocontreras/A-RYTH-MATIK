@@ -42,23 +42,41 @@ The first edit switches the channel to XOX and starts from the euclidean pattern
 - **Working state:** the current state is saved automatically 10 seconds after the last encoder action, and it comes back at power-up. It is written one byte per loop pass, so playback keeps running while it saves.
 - **S / L:** click to open, turn to choose one of 20 slots, long click to save or load.
 - Next to the slot number, a filled circle means the slot has something saved; an outlined circle means it still has the initial rhythm (4 hits in 16 steps on every channel). In S, the bottom line reads "long PRESS Overwrite" when the slot has something saved.
+- While you hold the encoder in S or L, a line fills under the text. When it is full, releasing saves or loads; releasing earlier does nothing.
 - **Names:** each slot has a 3-letter name. After saving with a long click, the name opens for editing: turn to change the letter (space, A–Z, 0–9, -), click to go to the next one. A click after the third letter, or a long click at any time, closes it.
 - Slots use a compact 41-byte format that includes the XOX patterns. Slots from the previous Euclid format are converted automatically at the first boot.
 
 ### Presets
-The 20 factory presets of the original firmware and the P menu were removed. Instead, 7 presets are written once into slots 1 to 7, and they load and can be overwritten like any other slot:
+The 20 factory presets of the original firmware and the P menu were removed. Instead, 9 presets are written once into slots 1 to 9. They load and can be overwritten like any other slot.
+
+All presets are drawn in XOX. In this firmware the euclidean formula always works on 16 steps and LIMI only cuts the pattern, so 3 hits with LIMI 8 does not give a tresillo. The euclidean presets are drawn step by step with the exact pattern for their length.
+
+All presets follow the same channel order, so one patch works with all of them:
+
+| Channel | Role |
+|---|---|
+| 1 | Kick |
+| 2 | Snare or clap |
+| 3 | Closed hi-hat |
+| 4 | Open hi-hat or cymbal |
+| 5 | Percussion (conga, tom, bell) |
+| 6 | Percussion, accent or a melodic sound |
 
 | Slot | Name | Tempo | Content |
 |---|---|---|---|
-| 1 | TEC | 130 | Techno, from the original Euclid presets |
-| 2 | FNK | 110 | Funk, from the original Euclid presets |
-| 3 | SWG | 140 | Swing, from the original Euclid presets |
-| 4 | SMB | 100 | Samba, from the original Euclid presets |
-| 5 | CMB | 95 | Classic Colombian cumbia, drawn in XOX: kick, güiro, llamador, conga, maracas, bass |
-| 6 | BRK | 132 | Breakbeat, mostly drawn in XOX |
-| 7 | DIV | 120 | Clock divider: 16, 8, 4, 2 and 1 hits, and channel 6 with 4 hits on the offbeats |
+| 1 | POL | 120 | Polymeter: euclidean rhythms with different lengths per channel (16, 7, 11, 9, 5, 13 steps). They drift apart and meet again after a long cycle. |
+| 2 | CUB | 100 | 8 steps: tresillo (3 in 8) on channel 2, cinquillo (5 in 8) on channel 5. |
+| 3 | AFR | 110 | 12 steps: bembé bell (7 in 12) on channel 5, 5 in 12 on channel 2, 3 and 4 in 12 crossing. |
+| 4 | ARB | 110 | 9 steps: agsag-samai (5 in 9, Arabic) on channel 5, aksak (4 in 9, Turkish) on channel 4. |
+| 5 | BOS | 120 | 16 steps: bossa clave (5 in 16) on channel 2, samba (7 in 16) on channel 5, 9 in 16 on channel 6. |
+| 6 | DEM | 95 | Dembow: four-on-the-floor kick, dembow snare, tresillo percussion. |
+| 7 | CMB | 95 | Classic Colombian cumbia: kick, llamador, maracas, güiro, conga, bass. |
+| 8 | BRK | 132 | Breakbeat: kick, snare, hi-hat, open hi-hat, tom and a pluck on channel 6. |
+| 9 | DIV | 120 | Clock divider, a utility: 16, 8, 4, 2 and 1 hits, and channel 6 with 4 hits on the offbeats. |
 
-- On a new Nano, the presets fill slots 1 to 7.
+The euclidean presets are based on Godfried Toussaint, "The Euclidean Algorithm Generates Traditional Musical Rhythms" (2005).
+
+- On a new Nano, the presets fill slots 1 to 9.
 - When updating from the original Euclid, a slot is replaced only if it is still at the initial rhythm or holds the unchanged factory preset the old firmware stored there. Slots with your own rhythms are kept.
 - Loading a preset sets its tempo but does not switch between internal and external clock.
 
@@ -76,11 +94,11 @@ The 20 factory presets of the original firmware and the P menu were removed. Ins
 **Memory**
 - Autosaved working state, written without stopping playback.
 - Compact slot format (`EUCLID11`) with XOX patterns and automatic migration from `EUCLID10`.
-- The 20 factory presets and the P menu were replaced by 7 presets stored in the slots (see Presets).
+- The 20 factory presets and the P menu were replaced by 9 presets stored in the slots, with a fixed channel order (see Presets).
 - 3-letter slot names, a saved/empty indicator, and an overwrite notice in S.
 
 **Display**
-- Full-screen EUCLID + XOX splash.
+- EUCLID + XOX splash.
 - Step and hit numbers at the center of the rings.
 - BPM in the empty left column.
 - Numbers drawn with the JARA pixel font (`JaraNumeros.h`, digits only). Text and menu letters use the system font.
@@ -109,6 +127,6 @@ arduino-cli compile -b arduino:avr:nano --build-property "build.extra_flags=-DSS
 arduino-cli upload  -b arduino:avr:nano -p <port> ARYTHMATIK_Euclid
 ```
 
-Nanos with the old bootloader use `-b arduino:avr:nano:cpu=atmega328old`. With the flag, the firmware uses 30552 of the 30720 bytes available with the old bootloader.
+Nanos with the old bootloader use `-b arduino:avr:nano:cpu=atmega328old`. With the flag, the firmware uses 30382 of the 30720 bytes available with the old bootloader.
 
 Flash the module with only the USB cable connected, without Eurorack power.
