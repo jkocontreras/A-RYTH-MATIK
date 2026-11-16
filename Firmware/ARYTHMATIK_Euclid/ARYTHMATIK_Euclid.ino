@@ -163,7 +163,12 @@ byte selected_slot = 0;
 bool disp_refresh = true;
 bool force_refresh = true;
 unsigned long last_refresh = 0;
-bool allMutedFlag = false;
+// Corte general: mantener apretado el encoder sobre M (fuera del modo mute).
+// 0,4 s mutea todo (o restaura la mezcla si ya había corte), 2 s parpadean todos, 4 s desmutea todo.
+byte cutMask = 0;    // canales que muteó el corte (0 = no hay corte activo)
+byte blinkMask = 0;  // stickers que parpadean
+byte holdStage = 0;
+unsigned long cutTime = 0;
 // Modo mute del menú M: girar elige canal (marco), clic mutea/desmutea, clic largo sale
 bool muteMode = false;
 byte muteCursor = 0;
@@ -484,6 +489,7 @@ void Random_change(bool includeMute, bool allChannels, byte select_ch = 0) {
     if (pgm_read_byte(&off_occ[k]) >= random_value) {
       currentConfig.offset[k] = random(0, MAX_STEPS);
     }
+    cutMask = 0;
     if (includeMute && k > 0) {
       currentConfig.mute[k] = pgm_read_byte(&mute_occ[k]) >= random_value;
     } else {
@@ -615,14 +621,17 @@ void loop() {
   }
 
   // En XOX la pantalla se refresca cuando cambia la fase del parpadeo del cursor
-  if (selected_setting == SETTING_XOX) {
+  // (y mientras parpadean stickers del corte general, más rápido)
+  if (selected_setting == SETTING_XOX || blinkMask) {
     static bool blinkPhase = false;
-    bool phase = millis() & 512;
+    bool phase = millis() & (blinkMask ? 128 : 512);
     if (phase != blinkPhase) {
       blinkPhase = phase;
       disp_refresh = true;
     }
   }
+
+  corteGeneral();
 
   // La pantalla tarda ~25 ms en redibujarse y en ese tiempo no se puede apagar nada:
   // espera a que terminen los destellos de los LEDs para que duren LED_FLASH_MS de verdad.
@@ -768,12 +777,11 @@ void onEncoderClicked(EncoderButton &eb) {
         resetSeq();
         break;
       case MENU_ALL_MUTE:
-        if (allMutedFlag) {
-          toggleAllMutes();  // desde la pantalla MUTE, el clic desmutea todo
-        } else if (!muteMode) {
+        if (!muteMode) {
           muteMode = true;   // entra al modo mute
         } else {
           currentConfig.mute[muteCursor] = !currentConfig.mute[muteCursor];
+          cutMask = 0;       // la mezcla guardada por el corte ya no corresponde
         }
         break;
       case MENU_RAND:
@@ -818,8 +826,11 @@ void onEncoderLongClicked(EncoderButton &eb) {
         break;
     }
   } else if (selected_menu == MENU_ALL_MUTE) {
-    if (muteMode) muteMode = false;  // sale del modo mute
-    else toggleAllMutes();           // fuera del modo: mutea o desmutea todo
+    if (muteMode) {  // sale del modo mute y salta al canal 1 (el siguiente al girar)
+      muteMode = false;
+      selected_menu = MENU_CH_1;
+    }
+    // fuera del modo, el corte general se maneja mientras se mantiene apretado (en loop)
   } else if (selected_menu == MENU_TEMPO) {
     internalClock = !internalClock;  // Toggle the internal clock state
     showOverlay = true;              // Show overlay to indicate clock state change
@@ -828,6 +839,7 @@ void onEncoderLongClicked(EncoderButton &eb) {
     // Mute the selected channel
     int channelIndex = selected_menu - MENU_CH_1;
     currentConfig.mute[channelIndex] = !currentConfig.mute[channelIndex];
+    cutMask = 0;
   } 
 }
 
@@ -847,7 +859,7 @@ void onEncoderRotation(EncoderButton &eb) {
   if (increment < 0) acceleratedIncrement = -acceleratedIncrement;
 
   // Only handle setting navigation if not all muted and the overlay is not shown.
-  if (!allMutedFlag && !showOverlay) {  // con la pantalla MUTE el giro no navega
+  if (!showOverlay) {
     handleSettingNavigation(acceleratedIncrement);
     return;
   }
@@ -1046,6 +1058,7 @@ void unpackConfig(const StoredConfig &s) {
     currentConfig.probability[c] = s.probability[c] <= 100 ? s.probability[c] : 100;
     currentConfig.mute[c] = s.muteMask & (1 << c);
   }
+  cutMask = 0;
   xoxMask = s.xoxMask;
   memcpy(xoxPattern, s.xox, sizeof(xoxPattern));
   tempo = constrain(s.tempo, 40, 240);
@@ -1145,19 +1158,51 @@ void initializeDefaultRhythms() {
   EEPROM.update(LAST_USED_SLOT_ADDRESS, 0);
 }
 
-void toggleAllMutes() {
-  // Toggle mute for all channels
-  bool allMuted = true;
-  for (int i = 0; i < MAX_CHANNELS; i++) {
-    if (currentConfig.mute[i] == 0) {
-      allMuted = false;
-      break;
+byte mutedMask() {
+  byte m = 0;
+  for (byte c = 0; c < MAX_CHANNELS; c++)
+    if (currentConfig.mute[c]) m |= 1 << c;
+  return m;
+}
+
+void setMutes(byte m) {
+  for (byte c = 0; c < MAX_CHANNELS; c++) currentConfig.mute[c] = (m >> c) & 1;
+  marcarCambio();
+  disp_refresh = true;
+}
+
+// Corte general sobre M, por tiempo apretado (el clic largo de la librería solo avisa al soltar)
+void corteGeneral() {
+  if (selected_menu == MENU_ALL_MUTE && !muteMode && !showOverlay && encoder.isPressed()) {
+    unsigned long d = encoder.currentDuration();
+    if (holdStage == 0 && d >= 400) {
+      if (cutMask) {  // ya había corte: vuelve la mezcla anterior
+        setMutes(mutedMask() & ~cutMask);
+        cutMask = 0;
+        holdStage = 3;
+      } else {        // corta: mutea todo y parpadean los recién muteados
+        cutMask = ~mutedMask() & 0x3F;
+        blinkMask = cutMask;
+        cutTime = millis();
+        setMutes(0x3F);
+        holdStage = 1;
+      }
+    } else if (holdStage == 1 && d >= 2000) {
+      blinkMask = 0x3F;  // sigue apretado: parpadean todos
+      holdStage = 2;
+    } else if (holdStage == 2 && d >= 4000) {
+      setMutes(0);       // y a los 4 s se desmutea todo
+      cutMask = 0;
+      blinkMask = 0;
+      holdStage = 3;
     }
+  } else if (!encoder.isPressed()) {
+    holdStage = 0;
   }
-  for (int i = 0; i < MAX_CHANNELS; i++) {
-    currentConfig.mute[i] = !allMuted;
+  if (blinkMask && holdStage != 2 && millis() - cutTime >= 2000) {
+    blinkMask = 0;
+    disp_refresh = true;
   }
-  allMutedFlag = !allMuted;
 }
 
 void resetSeq() {
@@ -1233,7 +1278,16 @@ void drawModeMenu(TopMenu select_ch) {
     case MENU_SAVE: leftMenu('S', 'A', 'V', 'E'); break;
     case MENU_LOAD: leftMenu('L', 'O', 'A', 'D'); break;
     case MENU_ALL_RESET: leftMenu('R', 'S', 'E', 'T'); break;
-    case MENU_ALL_MUTE: leftMenu('M', 'U', 'T', 'E'); break;
+    case MENU_ALL_MUTE:
+      if (muteMode) {  // dentro del modo mute: MUTE invertido en una franja blanca
+        display.fillRect(0, 28, 7, 37, WHITE);
+        display.setTextColor(BLACK);
+        verticalMenu(1, 30, 'M', 'U', 'T', 'E');
+        display.setTextColor(WHITE);
+      } else {
+        leftMenu('M', 'U', 'T', 'E');
+      }
+      break;
     case MENU_TEMPO: leftMenu('*', 'C', 'L', 'K'); break;
     case MENU_RAND: leftMenu('R', 'A', 'N', 'D'); break;
     default: break;
@@ -1302,11 +1356,7 @@ void OLED_display() {
 
   display.clearDisplay();
 
-  if (allMutedFlag) {
-    drawMuteScreen();
-  } else {
-    drawMainScreen();
-  }
+  drawMainScreen();
 
   if (showOverlay) {
     drawOverlay();
@@ -1315,13 +1365,6 @@ void OLED_display() {
   display.display();
 }
 
-
-// Todo muteado: solo el texto, arriba a la izquierda, como las otras pantallas informativas
-void drawMuteScreen() {
-  textAt(0, 0, 2);
-  display.print(F("MUTE"));
-  display.setTextSize(1);
-}
 
 void drawMainScreen() {
   drawTopMenuRight(selected_menu);
@@ -1426,7 +1469,8 @@ void drawEuclideanRhythms() {
 
   // Canal muteado: sticker blanco relleno con la M en negro (en LIMI se ve el número de pasos)
   for (byte k = 0; k < MAX_CHANNELS; k++) {
-    if (currentConfig.mute[k] && selected_setting != SETTING_LIMIT) drawMuteSticker(k, true);
+    if (currentConfig.mute[k] && selected_setting != SETTING_LIMIT)
+      drawMuteSticker(k, !((blinkMask >> k) & 1 && (millis() & 128)));  // parpadeo: relleno / borde
   }
 
   // draw channel info in edit mode, should be helpful while editing.

@@ -30,8 +30,12 @@ The first edit switches the channel to XOX and starts from the euclidean pattern
 - With more than 8 hits, the ring shows the number of hits at the center. In XOX it counts the active steps.
 
 ### Mute (M)
-- Click on **M** to enter mute mode. Turn to choose a channel and click to mute or unmute it. Long click to leave.
-- Long click on **M** outside mute mode mutes all channels and shows **MUTE** on screen. A click unmutes them all.
+- Click on **M** to enter mute mode. The MUTE label on the left turns inverted (white strip, black letters). Turn to choose a channel and click to mute or unmute it. Long click to leave: the mutes stay as they are and the cursor jumps to channel 1.
+- Hold the encoder on **M**, outside mute mode, for a global cut:
+  - after 0.4 s all channels are muted, and the ones that were just muted blink for 2 seconds;
+  - holding to 2 s makes all stickers blink;
+  - holding to 4 s unmutes all channels.
+- While the cut is active, holding the encoder on **M** again for 0.4 s restores the previous mutes. Changing a mute by hand in the meantime clears the stored mix, and the next hold mutes all again.
 - A muted channel is drawn as a white circle with a black M.
 
 ### Memory
@@ -49,6 +53,7 @@ The first edit switches the channel to XOX and starts from the euclidean pattern
 **Sequencing**
 - XOX step programming mode per channel.
 - MUTE was removed from the channel settings; channels are muted from mute mode or with a long click on the channel.
+- Mute mode on M, and a global cut that restores the previous mutes. The full-screen MUTE view was removed.
 
 **Memory**
 - Autosaved working state, written without stopping playback.
