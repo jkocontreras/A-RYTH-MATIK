@@ -274,7 +274,7 @@ struct StoredConfig {
   byte xoxMask;
   uint16_t xox[MAX_CHANNELS];
   int tempo;
-  bool internalClock;
+  byte internalClock;  // 0 externo, 1 interno, 2 = no cambia el reloj al cargar (presets)
 };
 
 // Formato EUCLID10 (46 bytes por memoria), solo para convertir memorias antiguas.
@@ -299,6 +299,40 @@ unsigned long lastChangeTime = 0;
 bool autosavePending = false;
 bool autosaveWriting = false;
 byte autosaveIndex = 0;
+
+// Nombres de 3 letras por memoria y marca de presets escritos, después de la memoria temporal
+#define NAMES_ADDRESS (AUTOSAVE_ADDRESS + sizeof(StoredConfig) + 2)
+#define PRESETS_FLAG_ADDRESS (NAMES_ADDRESS + NUM_MEMORY_SLOTS * 3)
+#define PRESETS_MARK 0x5D
+const char NAME_CHARS[] PROGMEM = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-";
+#define NUM_NAME_CHARS 38
+byte nameEdit = 0;  // 0 = no se está nombrando; 1..3 = letra que se edita
+char nameBuf[3];
+
+// Presets que se escriben una vez en las memorias 1 a 7 (solo si están con el ritmo inicial).
+// Techno, Funk, Swing y Samba vienen de los presets de fábrica del Euclid de Modulove.
+const StoredConfig presets[] PROGMEM = {
+  { { 4, 4, 7, 4, 4, 4 }, { 0, 2, 3, 2, 1, 0 }, { 16, 16, 12, 8, 16, 16 }, { 100, 100, 100, 100, 100, 100 }, 0, 0, { 0 }, 130, 2 },
+  { { 4, 4, 4, 4, 4, 4 }, { 0, 1, 0, 1, 0, 1 }, { 16, 16, 16, 16, 16, 16 }, { 100, 100, 100, 100, 100, 100 }, 0, 0, { 0 }, 110, 2 },
+  { { 4, 4, 4, 4, 4, 4 }, { 0, 1, 3, 1, 0, 2 }, { 12, 12, 12, 12, 12, 12 }, { 100, 100, 100, 100, 100, 100 }, 0, 0, { 0 }, 140, 2 },
+  { { 3, 4, 3, 4, 3, 4 }, { 0, 2, 3, 2, 0, 2 }, { 8, 8, 8, 8, 8, 8 }, { 100, 100, 100, 100, 100, 100 }, 0, 0, { 0 }, 100, 2 },
+  // Cumbia colombiana clásica, dibujada en XOX: bombo, güiro, llamador, conga, maraca, bajo
+  { { 2, 12, 4, 3, 8, 3 }, { 0 }, { 16, 16, 16, 16, 16, 16 }, { 100, 100, 100, 100, 100, 100 }, 0, 0x3F, { 0x0101, 0xDDDD, 0x4444, 0x40C0, 0x5555, 0x0181 }, 95, 2 },
+  // Breakbeat de JKO
+  { { 2, 2, 3, 4, 1, 1 }, { 0, 10, 0, 10, 11, 4 }, { 16, 16, 16, 16, 16, 16 }, { 100, 100, 100, 100, 100, 68 }, 0, 0x1E, { 0, 0x0080, 0x05A5, 0x1511, 0x0001, 0x81C2 }, 132, 2 },
+  // DIV: divisor de clock; el canal 6 son 4 golpes cruzados (contratiempos)
+  { { 16, 8, 4, 2, 1, 4 }, { 0, 0, 0, 0, 0, 2 }, { 16, 16, 16, 16, 16, 16 }, { 100, 100, 100, 100, 100, 100 }, 0, 0, { 0 }, 120, 2 },
+};
+const char presetNames[] PROGMEM = "TECFNKSWGSMBCMBBRKDIV";
+#define NUM_PRESETS (sizeof(presets) / sizeof(StoredConfig))
+
+// Presets de fábrica del Euclid anterior que guardaba en las memorias 1 a 7 (golpes, desplazamientos, largos).
+// Techno, Funk, Swing y Samba son iguales a presets[0..3]; aquí van los otros tres.
+const byte oldFactory[3][18] PROGMEM = {
+  { 4, 3, 4, 3, 4, 3, 0, 2, 0, 2, 0, 2, 12, 12, 12, 12, 12, 12 },       // Waltz
+  { 2, 2, 3, 3, 3, 3, 0, 2, 0, 2, 0, 2, 16, 16, 16, 16, 16, 16 },       // BossaN
+  { 7, 7, 7, 7, 7, 7, 0, 2, 4, 6, 8, 10, 12, 12, 12, 12, 12, 12 },      // Bell
+};
 StoredConfig autosaveBuf;
 byte autosaveCheck = 0;
 
@@ -499,7 +533,7 @@ void Random_change(bool includeMute, bool allChannels, byte select_ch = 0) {
 }
 
 void onOverlayTimeout(EncoderButton &eb) {
-  showOverlay = false;
+  finishName();
   disp_refresh = true;
 }
 
@@ -518,6 +552,7 @@ void setup() {
 #endif
 
   checkAndInitializeSettings();
+  writePresets();
 
   // Load the last used slot from EEPROM
   EEPROM.get(LAST_USED_SLOT_ADDRESS, lastUsedSlot);
@@ -754,7 +789,9 @@ void onEncoderClicked(EncoderButton &eb) {
   }
   disp_refresh = true;  // just in case
 
-  if (showOverlay) {
+  if (nameEdit) {
+    if (++nameEdit > 3) finishName();  // clic: siguiente letra; después de la tercera, cierra
+  } else if (showOverlay) {
     onOverlayTimeout(eb);  // Handle click to exit overlay
   } else {
     switch (selected_menu) {
@@ -817,8 +854,14 @@ void onEncoderLongClicked(EncoderButton &eb) {
     // Handle specific overlay actions
     switch (selected_menu) {
       case MENU_SAVE:
-        saveToEEPROM(selected_slot); // Save to selected slot
-        showOverlay = false;  // Turn off the overlay
+        if (nameEdit) {
+          finishName();  // clic largo mientras se nombra: cierra
+        } else {
+          bool used = slotUsed(selected_slot);
+          saveToEEPROM(selected_slot);
+          for (byte k = 0; k < 3; k++) nameBuf[k] = used ? nameChar(selected_slot, k) : '-';
+          nameEdit = 1;  // después de guardar se nombra la memoria
+        }
         break;
       case MENU_LOAD:
         loadFromEEPROM(selected_slot);
@@ -884,8 +927,13 @@ void onEncoderRotation(EncoderButton &eb) {
 
       case MENU_SAVE:
       case MENU_LOAD:
-        // EEPROM slot selection for saving or loading
-        selected_slot = (selected_slot + increment + NUM_MEMORY_SLOTS) % NUM_MEMORY_SLOTS;
+        if (nameEdit) {  // girar cambia la letra
+          char *c = &nameBuf[nameEdit - 1];
+          byte i = (const char *)strchr_P(NAME_CHARS, *c) - NAME_CHARS;
+          *c = pgm_read_byte(&NAME_CHARS[(i + increment + NUM_NAME_CHARS) % NUM_NAME_CHARS]);
+        } else {
+          selected_slot = (selected_slot + increment + NUM_MEMORY_SLOTS) % NUM_MEMORY_SLOTS;
+        }
         break;
 
       default:
@@ -1062,7 +1110,7 @@ void unpackConfig(const StoredConfig &s) {
   xoxMask = s.xoxMask;
   memcpy(xoxPattern, s.xox, sizeof(xoxPattern));
   tempo = constrain(s.tempo, 40, 240);
-  internalClock = s.internalClock;
+  if (s.internalClock < 2) internalClock = s.internalClock;
   currentConfig.tempo = tempo;
   currentConfig.internalClock = internalClock;
   period = 60000 / tempo / 4;
@@ -1145,13 +1193,67 @@ void loadFromEEPROM(byte slot) {
 
 // Primer encendido sin memorias reconocibles: las 20 memorias empiezan con un ritmo básico
 // (4 golpes en 16 pasos por canal, 120 BPM, reloj externo).
-void initializeDefaultRhythms() {
-  StoredConfig s;
+void defaultConfig(StoredConfig &s) {
   memset(&s, 0, sizeof(s));
   memset(s.hits, 4, MAX_CHANNELS);
   memset(s.limit, MAX_STEPS, MAX_CHANNELS);
   memset(s.probability, 100, MAX_CHANNELS);
   s.tempo = 120;
+}
+
+// Una memoria cuenta como vacía si tiene exactamente el ritmo inicial
+bool slotUsed(byte slot) {
+  StoredConfig s, d;
+  EEPROM.get(EEPROM_START_ADDRESS + slot * CONFIG_SIZE, s);
+  defaultConfig(d);
+  return memcmp(&s, &d, sizeof(s)) != 0;
+}
+
+// La memoria tiene el preset de fábrica viejo de esa posición, sin cambios (viene del firmware anterior)
+bool isOldFactory(byte slot) {
+  StoredConfig s;
+  byte ref[18];
+  EEPROM.get(EEPROM_START_ADDRESS + slot * CONFIG_SIZE, s);
+  if (slot < 4) memcpy_P(ref, &presets[slot], 18);
+  else memcpy_P(ref, oldFactory[slot - 4], 18);
+  for (byte c = 0; c < MAX_CHANNELS; c++)
+    if (s.probability[c] != 100) return false;
+  return !s.muteMask && !s.xoxMask && !memcmp(&s, ref, 18);
+}
+
+// Escribe los presets una sola vez, sin pisar memorias que tengan algo propio
+// (sí reemplaza el ritmo inicial y los presets de fábrica viejos sin cambios)
+void writePresets() {
+  if (EEPROM.read(PRESETS_FLAG_ADDRESS) == PRESETS_MARK) return;
+  // primera vez: la zona de nombres puede tener restos del formato anterior; todos quedan en guion
+  for (byte k = 0; k < NUM_MEMORY_SLOTS * 3; k++) EEPROM.update(NAMES_ADDRESS + k, '-');
+  for (byte i = 0; i < NUM_PRESETS; i++) {
+    if (slotUsed(i) && !isOldFactory(i)) continue;
+    StoredConfig s;
+    memcpy_P(&s, &presets[i], sizeof(s));
+    EEPROM.put(EEPROM_START_ADDRESS + i * CONFIG_SIZE, s);
+    for (byte k = 0; k < 3; k++) EEPROM.update(NAMES_ADDRESS + i * 3 + k, pgm_read_byte(&presetNames[i * 3 + k]));
+  }
+  EEPROM.update(PRESETS_FLAG_ADDRESS, PRESETS_MARK);
+}
+
+// Letra de un nombre guardado; lo que no está en NAME_CHARS (EEPROM sin escribir) se ve como guion
+char nameChar(byte slot, byte k) {
+  char c = EEPROM.read(NAMES_ADDRESS + slot * 3 + k);
+  return strchr_P(NAME_CHARS, c) && c ? c : '-';
+}
+
+void finishName() {
+  if (nameEdit) {
+    for (byte k = 0; k < 3; k++) EEPROM.update(NAMES_ADDRESS + selected_slot * 3 + k, nameBuf[k]);
+    nameEdit = 0;
+  }
+  showOverlay = false;
+}
+
+void initializeDefaultRhythms() {
+  StoredConfig s;
+  defaultConfig(s);
   for (byte i = 0; i < NUM_MEMORY_SLOTS; i++) {
     EEPROM.put(EEPROM_START_ADDRESS + i * CONFIG_SIZE, s);
   }
@@ -1435,23 +1537,11 @@ void drawEuclideanRhythms() {
       else display.drawLine(x16[prev] + graph_x[k], y16[prev] + graph_y[k], x16[m] + graph_x[k], y16[m] + graph_y[k], WHITE);
       prev = m;
     }
-    if (first >= 0) {  // cierra la figura (con un solo golpe dibuja un punto, como antes)
-      display.drawLine(x16[first] + graph_x[k], y16[first] + graph_y[k], x16[prev] + graph_x[k], y16[prev] + graph_y[k], WHITE);
-    }
-  }
-
-  // draw hits line : 1hits if not muted
-  for (int k = 0; k < MAX_CHANNELS; k++) {  // Channel count
-    if (currentConfig.mute[k] == 0 && selected_setting != SETTING_LIMIT) {  // don't draw when muted or in LIMI
-      if (currentConfig.hits[k] == 1) {
-        int x1 = 15 + graph_x[k];
-        int y1 = 15 + graph_y[k];
-        int x2 = x16[(currentConfig.offset[k] + 8) % 16] + graph_x[k];  // Adjust the offset to draw in the correct direction
-        int y2 = y16[currentConfig.offset[k]] + graph_y[k];
-        if (x1 < 128 && y1 < 64 && x2 < 128 && y2 < 64) {
-          display.drawLine(x1, y1, x2, y2, WHITE);
-        }
-      }
+    if (first >= 0) {
+      // Cierra la figura. Con un solo paso sonando (eucli o XOX), línea del centro del anillo a ese paso.
+      byte x0 = x16[first] + graph_x[k], y0 = y16[first] + graph_y[k];
+      if (first == prev) display.drawLine(15 + graph_x[k], 15 + graph_y[k], x0, y0, WHITE);
+      else display.drawLine(x0, y0, x16[prev] + graph_x[k], y16[prev] + graph_y[k], WHITE);
     }
   }
 
@@ -1564,10 +1654,24 @@ void drawProbabilityConfig() {
 void drawSaveLoadSelection() {
   textAt(0, 0);
   display.print(selected_menu == MENU_SAVE ? F("Save to Slot") : F("Load from Slot"));
-  numAt(0, 14, 2);
-  display.print(selected_slot + 1, DEC);
-  textAt(0, 35);
-  display.print(selected_menu == MENU_SAVE ? F("long PRESS Save") : F("long PRESS Load"));
+  {
+    numAt(0, 14, 2);
+    display.print(selected_slot + 1, DEC);
+    // memoria con algo guardado: círculo relleno; con el ritmo inicial: solo el borde
+    bool used = slotUsed(selected_slot);
+    if (used) display.fillCircle(32, 20, 4, WHITE);
+    else display.drawCircle(32, 20, 4, WHITE);
+    textAt(44, 14, 2);
+    for (byte k = 0; k < 3; k++) display.print(nameEdit ? nameBuf[k] : nameChar(selected_slot, k));
+    if (nameEdit) display.drawFastHLine(44 + (nameEdit - 1) * 12, 31, 10, WHITE);  // letra que se edita
+    textAt(0, 35);
+    if (nameEdit) display.print(F("Name: turn, click"));
+    else if (selected_menu == MENU_SAVE) display.print(used ? F("long PRESS Overwrite") : F("long PRESS Save"));
+  }
+  if (selected_menu == MENU_LOAD) {
+    textAt(0, 35);
+    display.print(F("long PRESS Load"));
+  }
 }
 
 void drawTempo() {

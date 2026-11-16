@@ -41,8 +41,26 @@ The first edit switches the channel to XOX and starts from the euclidean pattern
 ### Memory
 - **Working state:** the current state is saved automatically 10 seconds after the last encoder action, and it comes back at power-up. It is written one byte per loop pass, so playback keeps running while it saves.
 - **S / L:** click to open, turn to choose one of 20 slots, long click to save or load.
+- Next to the slot number, a filled circle means the slot has something saved; an outlined circle means it still has the initial rhythm (4 hits in 16 steps on every channel). In S, the bottom line reads "long PRESS Overwrite" when the slot has something saved.
+- **Names:** each slot has a 3-letter name. After saving with a long click, the name opens for editing: turn to change the letter (space, A–Z, 0–9, -), click to go to the next one. A click after the third letter, or a long click at any time, closes it.
 - Slots use a compact 41-byte format that includes the XOX patterns. Slots from the previous Euclid format are converted automatically at the first boot.
-- The 20 factory presets were removed. A Nano without saved slots starts with 4 hits in 16 steps on every channel.
+
+### Presets
+The 20 factory presets of the original firmware and the P menu were removed. Instead, 7 presets are written once into slots 1 to 7, and they load and can be overwritten like any other slot:
+
+| Slot | Name | Tempo | Content |
+|---|---|---|---|
+| 1 | TEC | 130 | Techno, from the original Euclid presets |
+| 2 | FNK | 110 | Funk, from the original Euclid presets |
+| 3 | SWG | 140 | Swing, from the original Euclid presets |
+| 4 | SMB | 100 | Samba, from the original Euclid presets |
+| 5 | CMB | 95 | Classic Colombian cumbia, drawn in XOX: kick, güiro, llamador, conga, maracas, bass |
+| 6 | BRK | 132 | Breakbeat, mostly drawn in XOX |
+| 7 | DIV | 120 | Clock divider: 16, 8, 4, 2 and 1 hits, and channel 6 with 4 hits on the offbeats |
+
+- On a new Nano, the presets fill slots 1 to 7.
+- When updating from the original Euclid, a slot is replaced only if it is still at the initial rhythm or holds the unchanged factory preset the old firmware stored there. Slots with your own rhythms are kept.
+- Loading a preset sets its tempo but does not switch between internal and external clock.
 
 ### Clock
 - **T:** click to see the tempo, turn to change it (40–240 BPM). Long click switches between internal and external clock.
@@ -58,7 +76,8 @@ The first edit switches the channel to XOX and starts from the euclidean pattern
 **Memory**
 - Autosaved working state, written without stopping playback.
 - Compact slot format (`EUCLID11`) with XOX patterns and automatic migration from `EUCLID10`.
-- Factory presets and the preset menu removed to free flash memory.
+- The 20 factory presets and the P menu were replaced by 7 presets stored in the slots (see Presets).
+- 3-letter slot names, a saved/empty indicator, and an overwrite notice in S.
 
 **Display**
 - Full-screen EUCLID + XOX splash.
@@ -76,17 +95,20 @@ The first edit switches the channel to XOX and starts from the euclidean pattern
 **Fixes**
 - RND cycles through 2, 4, 6, 8, 12 and 16 bars. The original never reached 2 and read outside the table after 16.
 - With LIMI above 16, the extra steps repeat the pattern instead of reading the next channel's data.
+- A channel with a single active step (euclidean or XOX) draws a line from the center of the ring to that step.
 - Steps are stored as 16-bit masks per channel and polygons are drawn without a point buffer, which frees RAM.
 
 ## Building and flashing
 
 Requires the Arduino AVR core and the libraries FastGPIO, Adafruit GFX, Adafruit SSD1306 and EncoderButton.
 
+The firmware must be compiled with `-DSSD1306_NO_SPLASH`. This flag removes the Adafruit logo that the SSD1306 library stores in flash (about 1.2 KB). The logo is never shown in this firmware, and without the flag the firmware does not fit in the Nano. The Arduino IDE has no simple way to pass the flag, so use `arduino-cli`:
+
 ```bash
-arduino-cli compile -b arduino:avr:nano ARYTHMATIK_Euclid
+arduino-cli compile -b arduino:avr:nano --build-property "build.extra_flags=-DSSD1306_NO_SPLASH" ARYTHMATIK_Euclid
 arduino-cli upload  -b arduino:avr:nano -p <port> ARYTHMATIK_Euclid
 ```
 
-Nanos with the old bootloader use `-b arduino:avr:nano:cpu=atmega328old`. The firmware uses 30180 of the 30720 bytes available with the old bootloader, so there is little room for new features.
+Nanos with the old bootloader use `-b arduino:avr:nano:cpu=atmega328old`. With the flag, the firmware uses 30552 of the 30720 bytes available with the old bootloader.
 
 Flash the module with only the USB cable connected, without Eurorack power.
